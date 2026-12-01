@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AvisoSaida } from '../components/AvisoSaida'
+import { BotaoAcelerar } from '../components/BotaoAcelerar'
 import { DialogoDesistir } from '../components/DialogoDesistir'
 import { NeuronioAnimado } from '../components/NeuronioAnimado'
 import { ResultadoSessao } from '../components/ResultadoSessao'
 import { SeletorDuracao } from '../components/SeletorDuracao'
 import { SeletorMateria } from '../components/SeletorMateria'
 import { SeletorModo } from '../components/SeletorModo'
+import { useAceleracao } from '../hooks/useAceleracao'
 import { useConquistas } from '../hooks/useConquistas'
 import { useDeteccaoSaida } from '../hooks/useDeteccaoSaida'
 import { useMaterias } from '../hooks/useMaterias'
@@ -24,7 +26,7 @@ import { formatarTempo } from '../utils/tempo'
 const MS_POR_MINUTO = 60_000
 
 export function Foco() {
-  const sessao = useSessaoFoco()
+  const { sessao, acelerar } = useAceleracao(useSessaoFoco())
   const { materias } = useMaterias()
   const { conquistas, sequencia, recarregar: recarregarConquistas } = useConquistas()
   const [confirmandoDesistencia, setConfirmandoDesistencia] = useState(false)
@@ -180,6 +182,7 @@ export function Foco() {
             >
               Desistir
             </button>
+            <BotaoAcelerar onAcelerar={acelerar} disabled={sessao.foraDaTela} />
             {import.meta.env.DEV && window.location.search.includes('debug') && (
               <button
                 type="button"

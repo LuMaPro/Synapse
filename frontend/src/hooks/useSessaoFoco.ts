@@ -161,6 +161,16 @@ export function useSessaoFoco() {
     emAndamentoRef.current = true
   }, [])
 
+  /** Atualiza a sessão desta tela com a do servidor. Devolve false se ela já terminou. */
+  const sincronizar = useCallback(
+    (sessao: SessaoApi) => {
+      if (!emAndamentoRef.current || sessao.id !== sessaoIdRef.current) return false
+      aplicarSessao(sessao)
+      return true
+    },
+    [aplicarSessao],
+  )
+
   /** O servidor tem a palavra final: se ele podou a sessão, a tela mostra a poda. */
   const tratarResposta = useCallback(
     ({ aviso, sessao }: RespostaAviso) => {
@@ -459,6 +469,7 @@ export function useSessaoFoco() {
     iniciar,
     desistir,
     concluirDebug,
+    sincronizar,
     sairDaTela,
     voltarParaTela,
     voltarParaTelaCheia,
