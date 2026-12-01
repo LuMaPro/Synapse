@@ -82,7 +82,7 @@ class Usuario(Entidade):
   ```
 
 - **Exceções de domínio:** `ErroDominio` (`backend/app/domain/excecoes.py`) é a base das 21 exceções de regra de negócio, como `DuracaoInvalida`, `TransicaoInvalida`, `SessaoNaoEncontrada`, `SaldoInsuficiente` e `CorBloqueada`. Os casos de uso lançam a exceção específica, e a API trata qualquer uma com um único `except ErroDominio` (issue #12), sem precisar conhecer cada exceção.
-- **Regras de conquista:** `RegraConquista` (`backend/app/domain/conquistas.py`) guarda código, nome, dica, meta e unidade e implementa `cumprida` e `progresso`. As seis subclasses (`PrimeiroNeuronio`, `NeuroniosFormados`, `HorasFocadas`, `DiasSeguidos`, `SinapsesFormadas` e `SessaoLongaSemPoda`) só implementam `medir`.
+- **Regras de conquista:** `RegraConquista` (`backend/app/domain/conquistas.py`) guarda código, nome, dica, meta e unidade e implementa `cumprida` e `progresso`. As seis subclasses (`PrimeiroNeuronio`, `NeuroniosFormados`, `HorasFocadas`, `DiasSeguidos`, `SinapsesFormadas` e `SessaoLongaSemPoda`) só informam os próprios dados e implementam `medir`.
 - **Herança de interface:** as implementações herdam de uma classe abstrata sem herdar comportamento, só o contrato: os repositórios Django e em memória (`RepositorioSessaoDjango(RepositorioSessao)` e `RepositorioSessaoMemoria(RepositorioSessao)`), os três observadores (`ObservadorSessao`), o `ServicoSenhasDjango` (`ServicoSenhas`) e a regra das sinapses (`RegraFormacaoSinapses`).
 - **No frontend:** as duas únicas classes, `ApiError` (`frontend/src/services/api.ts`) e `AuthError` (`frontend/src/services/auth.ts`), herdam de `Error`. Assim elas têm a mensagem e a pilha de um erro comum, e as telas as reconhecem com `instanceof` (ex.: `frontend/src/pages/Cadastro.tsx`).
 
@@ -133,7 +133,7 @@ def _aplicar_politica(self, interrupcao: Interrupcao) -> None:
 
 **Por quê:** cada abstração diz o que uma parte do sistema faz e esconde como. O domínio precisa gravar uma sessão, mas não deve saber que existe PostgreSQL; a sessão precisa saber se uma saída da tela a poda, mas não qual modo está valendo. Todas são classes abstratas (`ABC`) com métodos marcados com `@abstractmethod`, então o Python recusa criar uma subclasse que esqueceu de implementar parte do contrato.
 
-- **Interfaces de repositório:** são sete (`RepositorioUsuario`, `RepositorioSessao`, `RepositorioNeuronio`, `RepositorioRedeNeural`, `RepositorioMateria`, `RepositorioConquista` e `RepositorioCarteira`). Cada uma tem só as operações de que os casos de uso precisam, com nomes do negócio (`buscar_ativa_por_usuario`, `listar_historico`, `carregar(usuario_id, para_alterar=True)`), e nenhuma menciona o ORM:
+- **Interfaces de repositório:** são sete (`RepositorioUsuario`, `RepositorioSessao`, `RepositorioNeuronio`, `RepositorioRedeNeural`, `RepositorioMateria`, `RepositorioConquista` e `RepositorioCarteira`). As operações são poucas e têm nomes do negócio (`buscar_ativa_por_usuario`, `listar_historico`, `carregar(usuario_id, para_alterar=True)`), e nenhuma menciona o ORM:
 
   ```python
   class RepositorioSessao(ABC):
