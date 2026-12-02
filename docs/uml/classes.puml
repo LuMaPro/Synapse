@@ -4,7 +4,7 @@
 ' contra o código: classes, heranças, atributos e métodos.
 '
 ' São várias vistas do mesmo modelo, para caber na página:
-'   classes-visao-geral   todas as classes e relações, sem atributos nem métodos
+'   classes-visao-geral   todas as classes e as relações principais, sem os membros
 '   classes-sessao        sessão de foco (State e Strategy)
 '   classes-rede          neurônio e rede neural (Factory Method, Strategy, Agregado)
 '   classes-eventos       eventos e conquistas (Observer e Template Method)
@@ -29,6 +29,7 @@
 '   propriedades somente leitura de mesmo nome, que não são repetidas.
 ' - `/x` é um atributo derivado: uma propriedade calculada.
 ' - `~` é um método interno do pacote: o estado e a política chamam a sessão por ele.
+'   O espaço depois dele é não separável; com o comum, o PlantUML some com o `~`.
 ' - Relações por id (ex.: `materia_id`) aparecem como associação com o nome do campo.
 ' - Toda entidade guarda o `usuario_id` do dono; essa ligação não é desenhada.
 
@@ -42,7 +43,7 @@ $legenda_padroes()
 
 package "application (casos de uso)" {
   class CadastroUsuario
-  interface ServicoSenhas
+  interface ServicoSenhas <<interface>>
   class SessaoService
   class PaginaHistorico <<objeto de valor>>
   class RedeNeuralService
@@ -88,7 +89,7 @@ package "domain (regras de negócio, sem Django)" {
   package "rede neural" {
     class RedeNeural <<Agregado>> $AGREGADO
     class RecorteRede <<objeto de valor>>
-    interface RegraFormacaoSinapses <<Strategy>> $STRATEGY
+    interface RegraFormacaoSinapses <<interface>> <<Strategy>> $STRATEGY
     class RegraRecentesEMesmaMateria <<Strategy>> $STRATEGY
     class Conexao <<objeto de valor>>
   }
@@ -96,7 +97,7 @@ package "domain (regras de negócio, sem Django)" {
     class SessaoConcluida <<evento>> $OBSERVER
     class SessaoPodada <<evento>> $OBSERVER
     class PublicadorEventos <<sujeito>> $OBSERVER
-    interface ObservadorSessao <<Observer>> $OBSERVER
+    interface ObservadorSessao <<interface>> <<Observer>> $OBSERVER
     class AtualizadorRede <<Observer>> $OBSERVER
     class AvaliadorConquistas <<Observer>> $OBSERVER
     class CreditadorATP <<Observer>> $OBSERVER
@@ -115,23 +116,23 @@ package "domain (regras de negócio, sem Django)" {
   package "loja e ATP" {
     class Carteira <<Agregado>> $AGREGADO
     class CorLoja <<objeto de valor>>
-    enum Efeito
+    enum Efeito <<enumeration>>
   }
   package "estatísticas" {
-    enum PeriodoEstatisticas
+    enum PeriodoEstatisticas <<enumeration>>
     class EstatisticasFoco <<objeto de valor>>
     class TempoDia <<objeto de valor>>
     class TempoMateriaDia <<objeto de valor>>
     class TempoMateria <<objeto de valor>>
   }
   package "repositórios (interfaces)" {
-    interface RepositorioUsuario <<Repository>> $REPOSITORY
-    interface RepositorioSessao <<Repository>> $REPOSITORY
-    interface RepositorioNeuronio <<Repository>> $REPOSITORY
-    interface RepositorioRedeNeural <<Repository>> $REPOSITORY
-    interface RepositorioMateria <<Repository>> $REPOSITORY
-    interface RepositorioConquista <<Repository>> $REPOSITORY
-    interface RepositorioCarteira <<Repository>> $REPOSITORY
+    interface RepositorioUsuario <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioSessao <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioNeuronio <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioRedeNeural <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioMateria <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioConquista <<interface>> <<Repository>> $REPOSITORY
+    interface RepositorioCarteira <<interface>> <<Repository>> $REPOSITORY
   }
   package "exceções" {
     class ErroDominio
@@ -210,10 +211,12 @@ CreditadorATP --> LojaService
 CadastroUsuario --> RepositorioUsuario
 CadastroUsuario --> ServicoSenhas
 SessaoService --> RepositorioSessao
+SessaoService --> RepositorioMateria
 SessaoService --> PublicadorEventos
 SessaoService --> FabricaNeuronio
 SessaoService ..> PaginaHistorico
 RedeNeuralService --> RepositorioRedeNeural
+RedeNeuralService o-- RegraFormacaoSinapses
 MateriaService --> RepositorioMateria
 MateriaService --> LojaService
 ConquistaService --> RepositorioConquista
@@ -226,6 +229,7 @@ LojaService o-- CorLoja
 LojaService ..> VitrineLoja
 VitrineLoja *-- SituacaoCor
 EstatisticasService --> RepositorioSessao
+EstatisticasService --> RepositorioMateria
 EstatisticasService --> SessaoService
 EstatisticasService ..> EstatisticasFoco
 @enduml
@@ -276,9 +280,9 @@ class SessaoFoco <<contexto do State e do Strategy>> $STATE {
   + registrar_interrupcao(interrupcao)
   + expirar_se_abandonada(instante): bool
   + restante_em(instante): timedelta
-  ~ _mudar_estado(novo_estado, instante)
-  ~ _aplicar_politica(interrupcao)
-  - _relogio_validado(relogio): Callable
+  ~ _mudar_estado(novo_estado, instante)
+  ~ _aplicar_politica(interrupcao)
+  - _relogio_validado(relogio): Callable[[], datetime]
 }
 
 class Duracao <<objeto de valor>> {
@@ -308,8 +312,9 @@ class EmAndamento <<State>> $STATE {
 class Concluida <<State>> $STATE
 class Podada <<State>> $STATE
 note bottom of Concluida
-  Estados finais: herdam as transições
-  da base, que lançam TransicaoInvalida.
+  Estados finais: herdam as transições da base,
+  que lançam TransicaoInvalida (expirar só
+  devolve False).
 end note
 
 abstract class PoliticaInterrupcao <<Strategy>> $STRATEGY {
@@ -356,6 +361,7 @@ PoliticaInterrupcao ..> Interrupcao : avalia
 ' ============================================================================
 @startuml classes-rede
 !include estilo-classes.iuml
+left to right direction
 title Neurônio e rede neural: Factory Method, Strategy e Agregado
 $legenda_padroes()
 
@@ -399,13 +405,13 @@ class Purkinje <<Factory Method: produto>> $FACTORY {
 }
 
 class FabricaNeuronio <<Factory Method: criador>> $FACTORY {
-  + TIPOS_PADRAO: tuple[TipoNeuronio] {static}
+  + TIPOS_PADRAO: tuple[TipoNeuronio, ...] {static}
   + tipo_para(duracao_minutos): TipoNeuronio
   + criar(sessao: SessaoFoco): Neuronio
 }
 class _MetodoFabrica <<descritor>> $FACTORY {
   - func
-  + __get__(instancia, dono)
+  + __get__(instancia, dono): MethodType
 }
 note right of _MetodoFabrica
   Deixa chamar FabricaNeuronio.criar(sessao)
@@ -418,9 +424,9 @@ class RedeNeural <<Agregado>> $AGREGADO {
   - sessoes: set[UUID]
   - pares: set[frozenset[UUID]]
   - sinapses_por_neuronio: dict[UUID, list[Sinapse]]
+  - neuronios_novos: list[Neuronio]
+  - sinapses_novas: list[Sinapse]
   + /vivos: list[Neuronio]
-  + /neuronios_novos: list[Neuronio]
-  + /sinapses_novas: list[Sinapse]
   + adicionar(neuronio): list[Sinapse]
   + neuronio(neuronio_id): Neuronio | None
   + sinapses_de(neuronio_id): list[Sinapse]
@@ -438,7 +444,7 @@ end note
 
 class RecorteRede <<objeto de valor>>
 
-interface RegraFormacaoSinapses <<Strategy>> $STRATEGY {
+interface RegraFormacaoSinapses <<interface>> <<Strategy>> $STRATEGY {
   + conexoes(novo, rede): list[Conexao] {abstract}
 }
 class RegraRecentesEMesmaMateria <<Strategy>> $STRATEGY {
@@ -512,7 +518,7 @@ class PublicadorEventos <<Observer: sujeito>> $OBSERVER {
   + inscrever(tipo_evento, observador)
   + publicar(evento)
 }
-interface ObservadorSessao <<Observer>> $OBSERVER {
+interface ObservadorSessao <<interface>> <<Observer>> $OBSERVER {
   + processar(evento) {abstract}
 }
 class AtualizadorRede <<Observer>> $OBSERVER {
@@ -541,7 +547,8 @@ abstract class RegraConquista <<Template Method>> $TEMPLATE {
 }
 note right of RegraConquista
   progresso() e cumprida() são o algoritmo fixo;
-  cada subclasse só implementa medir().
+  cada subclasse implementa medir() e passa o
+  código, a meta e a unidade ao construtor.
 end note
 class PrimeiroNeuronio <<Template Method>> $TEMPLATE {
   + medir(resumo): int
@@ -630,7 +637,7 @@ class CorLoja <<objeto de valor>> {
   + preco: int = 0
   + /gratuita: bool
 }
-enum Efeito {
+enum Efeito <<enumeration>> {
   PULSAR
   AURORA
   GALAXIA
@@ -638,7 +645,7 @@ enum Efeito {
   ARCO_IRIS
 }
 
-enum PeriodoEstatisticas {
+enum PeriodoEstatisticas <<enumeration>> {
   DIA
   SEMANA
   MES
@@ -654,8 +661,8 @@ class EstatisticasFoco <<objeto de valor>> {
   + melhor_horario: int | None
 }
 note bottom of EstatisticasFoco
-  Montado pela função pura calcular_estatisticas(sessoes,
-  periodo, instante, materias), em domain/estatisticas.py.
+  Montado pela função pura calcular_estatisticas(sessoes, periodo,
+  instante, materias, fuso), em domain/estatisticas.py.
 end note
 class TempoDia <<objeto de valor>> {
   + data: date
@@ -685,33 +692,38 @@ TempoMateria --> "0..1" Efeito : efeito
 ' ============================================================================
 @startuml classes-aplicacao
 !include estilo-classes.iuml
+left to right direction
 title Camada de aplicação: casos de uso e dependências injetadas no construtor
 $legenda_padroes()
 
 class Usuario $REF
 class Materia $REF
 class SessaoFoco $REF
+class Interrupcao $REF
+class RedeNeural $REF
+class Carteira $REF
+class ResumoFoco $REF
 class FabricaNeuronio $REF
 class PublicadorEventos $REF
 class SessaoConcluida $REF
 class SessaoPodada $REF
-interface RegraFormacaoSinapses $REF
+interface RegraFormacaoSinapses <<interface>> $REF
 abstract class RegraConquista $REF
 class ConquistaDesbloqueada $REF
 class Sequencia $REF
 class CorLoja $REF
 class EstatisticasFoco $REF
-interface RepositorioUsuario $REF
-interface RepositorioSessao $REF
-interface RepositorioMateria $REF
-interface RepositorioRedeNeural $REF
-interface RepositorioConquista $REF
-interface RepositorioCarteira $REF
+interface RepositorioUsuario <<interface>> $REF
+interface RepositorioSessao <<interface>> $REF
+interface RepositorioMateria <<interface>> $REF
+interface RepositorioRedeNeural <<interface>> $REF
+interface RepositorioConquista <<interface>> $REF
+interface RepositorioCarteira <<interface>> $REF
 
 class CadastroUsuario {
   + executar(nome, email, senha): Usuario
 }
-interface ServicoSenhas {
+interface ServicoSenhas <<interface>> {
   + validar(senha, usuario) {abstract}
   + definir(usuario, senha) {abstract}
 }
@@ -730,6 +742,11 @@ class SessaoService {
   - _registrar_poda(sessao)
   - _publicar_poda(sessao)
 }
+note as NotaAcelerar
+  Fora das classes, a camada tem a função acelerar_sessao(usuario_id,
+  sessoes, relogio), em application/aceleracao.py: a ferramenta do
+  administrador que deixa a própria sessão a 10 s do fim.
+end note
 class PaginaHistorico <<objeto de valor>> {
   + total: int
   + pagina: int
@@ -756,7 +773,7 @@ class ConquistaService {
   - fuso: tzinfo
   + avaliar(usuario_id, instante): list[ConquistaDesbloqueada]
   + consultar(usuario_id): PainelConquistas
-  - _avaliar(usuario_id, instante)
+  - _avaliar(usuario_id, instante): tuple
 }
 class PainelConquistas <<objeto de valor>>
 class SituacaoConquista <<objeto de valor>> {
@@ -796,6 +813,7 @@ SessaoService --> "1" PublicadorEventos : publicador
 SessaoService --> "0..1" RepositorioMateria : materias
 SessaoService --> "1" FabricaNeuronio : fabrica
 SessaoService ..> SessaoFoco : <<cria>>
+SessaoService ..> Interrupcao : <<cria>>
 SessaoService ..> SessaoConcluida : <<cria>>
 SessaoService ..> SessaoPodada : <<cria>>
 SessaoService ..> PaginaHistorico : <<cria>>
@@ -803,6 +821,7 @@ PaginaHistorico o-- "0..*" SessaoFoco : sessoes
 
 RedeNeuralService --> "1" RepositorioRedeNeural : redes
 RedeNeuralService o-- "0..1" RegraFormacaoSinapses : regra
+RedeNeuralService ..> RedeNeural : adiciona e recorta
 
 MateriaService --> "1" RepositorioMateria : materias
 MateriaService --> "0..1" LojaService : loja
@@ -810,16 +829,18 @@ MateriaService ..> Materia : <<cria>>
 
 ConquistaService --> "1" RepositorioConquista : conquistas
 ConquistaService --> "1" RepositorioRedeNeural : redes
-ConquistaService o-- "1..*" RegraConquista : regras
+ConquistaService o-- "0..*" RegraConquista : regras
 ConquistaService ..> ConquistaDesbloqueada : <<cria>>
 ConquistaService ..> PainelConquistas : <<cria>>
+ConquistaService ..> ResumoFoco : consulta
 PainelConquistas *-- "1" Sequencia : sequencia
 PainelConquistas *-- "0..*" SituacaoConquista : conquistas
 SituacaoConquista --> "1" RegraConquista : regra
 
 LojaService --> "1" RepositorioCarteira : carteiras
-LojaService o-- "1..*" CorLoja : catalogo
+LojaService o-- "0..*" CorLoja : catalogo
 LojaService ..> VitrineLoja : <<cria>>
+LojaService ..> Carteira : credita e compra
 VitrineLoja *-- "0..*" SituacaoCor : cores
 SituacaoCor --> "1" CorLoja : cor
 
@@ -837,23 +858,23 @@ title Repository: interfaces no domínio, implementações na infraestrutura
 $legenda_padroes()
 
 package "domain" {
-  interface RepositorioUsuario <<Repository>> $REPOSITORY {
+  interface RepositorioUsuario <<interface>> <<Repository>> $REPOSITORY {
     + salvar(usuario) {abstract}
     + buscar_por_id(id): Usuario | None {abstract}
     + buscar_por_email(email): Usuario | None {abstract}
     + existe_com_email(email): bool {abstract}
   }
-  interface RepositorioSessao <<Repository>> $REPOSITORY {
+  interface RepositorioSessao <<interface>> <<Repository>> $REPOSITORY {
     + salvar(sessao) {abstract}
     + buscar_por_id(id): SessaoFoco | None {abstract}
     + listar_por_usuario(usuario_id): list[SessaoFoco] {abstract}
     + listar_por_periodo(usuario_id, de, ate): list[SessaoFoco] {abstract}
-    + listar_historico(usuario_id, de, ate, estado, deslocamento, limite) {abstract}
+    + listar_historico(usuario_id, de, ate, estado, deslocamento, limite): tuple[list[SessaoFoco], int] {abstract}
     + buscar_ativa_por_usuario(usuario_id): SessaoFoco | None {abstract}
     + listar_em_andamento(): list[SessaoFoco] {abstract}
     + remover(id) {abstract}
   }
-  interface RepositorioNeuronio <<Repository>> $REPOSITORY {
+  interface RepositorioNeuronio <<interface>> <<Repository>> $REPOSITORY {
     + salvar(neuronio) {abstract}
     + buscar_por_sessao(sessao_id): Neuronio | None {abstract}
     + listar_por_usuario(usuario_id): list[Neuronio] {abstract}
@@ -862,11 +883,11 @@ package "domain" {
     Os serviços não o usam: os neurônios
     são gravados com a rede (RepositorioRedeNeural).
   end note
-  interface RepositorioRedeNeural <<Repository>> $REPOSITORY {
+  interface RepositorioRedeNeural <<interface>> <<Repository>> $REPOSITORY {
     + carregar(usuario_id, regra): RedeNeural {abstract}
     + salvar(rede) {abstract}
   }
-  interface RepositorioMateria <<Repository>> $REPOSITORY {
+  interface RepositorioMateria <<interface>> <<Repository>> $REPOSITORY {
     + salvar(materia) {abstract}
     + buscar_por_id(id): Materia | None {abstract}
     + buscar_por_usuario_e_id(usuario_id, id): Materia | None {abstract}
@@ -874,18 +895,18 @@ package "domain" {
     + existe_com_nome(usuario_id, nome, ignorar_id): bool {abstract}
     + remover(id) {abstract}
   }
-  interface RepositorioConquista <<Repository>> $REPOSITORY {
+  interface RepositorioConquista <<interface>> <<Repository>> $REPOSITORY {
     + listar_por_usuario(usuario_id): list[ConquistaDesbloqueada] {abstract}
     + salvar(conquista) {abstract}
   }
-  interface RepositorioCarteira <<Repository>> $REPOSITORY {
+  interface RepositorioCarteira <<interface>> <<Repository>> $REPOSITORY {
     + carregar(usuario_id, para_alterar): Carteira {abstract}
     + salvar(carteira) {abstract}
   }
 }
 
 package "application" {
-  interface ServicoSenhas $REF
+  interface ServicoSenhas <<interface>> $REF
 }
 
 package "infra (Django ORM)" {
@@ -898,7 +919,7 @@ package "infra (Django ORM)" {
   class RepositorioCarteiraDjango $REPOSITORY
   class ServicoSenhasDjango
 }
-note bottom of RepositorioUsuarioDjango
+note as NotaMemoria
   Nos testes unitários, os serviços recebem
   repositórios em memória (backend/tests).
 end note
@@ -920,7 +941,7 @@ left to right direction
 title Exceções do domínio
 class Exception <<Python>>
 class ErroDominio
-note top of ErroDominio
+note as NotaErros
   As regras de negócio lançam estas exceções;
   a API (app/api/erros.py) traduz cada uma no código HTTP.
 end note

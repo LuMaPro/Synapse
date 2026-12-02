@@ -9,6 +9,8 @@ skinparam package {
   BorderColor #9AA0C3
   FontSize 14
 }
+' Visibilidade com os símbolos da UML (+, -, ~) em vez de ícones.
+skinparam classAttributeIconSize 0
 skinparam class {
   BackgroundColor #FFFFFF
   BorderColor #4A4F6E

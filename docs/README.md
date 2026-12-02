@@ -23,13 +23,13 @@ Mapa dos entregáveis do projeto: onde cada um está e em que issue foi feito. P
 
 ## Diagramas UML
 
-O [diagrama de casos de uso](uml/casos-de-uso.png) mostra o que a versão 1.0.0 faz, com três atores: o visitante (cadastro e login), o estudante (sessões de foco, rede, histórico, estatísticas, conquistas, matérias e loja) e o administrador (painel do Django e comando de poda das sessões abandonadas). Os `<<include>>` são os passos que sempre acontecem (concluir uma sessão forma o neurônio e rende ATP; desistir poda o neurônio), e os `<<extend>>`, os que dependem de uma condição, escrita entre colchetes (no modo estrito, qualquer saída da tela poda; no tolerante, só quando o tempo fora passa de 10% da sessão; a compra só sai com saldo suficiente).
+O [diagrama de casos de uso](uml/casos-de-uso.png) mostra o que a versão 1.0.0 faz, com três atores: o visitante (cadastro e login), o estudante (sessões de foco, rede, histórico, estatísticas, conquistas, matérias e loja) e o administrador (um estudante que também pode acelerar a própria sessão, usar o painel do Django e rodar o comando de poda das sessões abandonadas). Os `<<include>>` são os passos que sempre acontecem (concluir uma sessão forma o neurônio e rende ATP; desistir poda o neurônio), e os `<<extend>>`, os que dependem de uma condição, escrita entre colchetes (no modo estrito, qualquer saída da tela poda; no tolerante, só quando o tempo fora passa de 10% da sessão; a compra só sai com saldo suficiente e para uma cor ainda não comprada).
 
 O diagrama de classes tem várias vistas, para caber na página:
 
 | Vista | Conteúdo |
 |---|---|
-| [Visão geral](uml/classes-visao-geral.png) | Todas as classes e relações, por camada, sem atributos nem métodos |
+| [Visão geral](uml/classes-visao-geral.png) | Todas as classes e as relações principais, por camada, sem atributos nem métodos (exceções e implementações do Django resumidas) |
 | [Sessão de foco](uml/classes-sessao.png) | `SessaoFoco` com os padrões State e Strategy |
 | [Rede neural](uml/classes-rede.png) | `Neuronio`, Factory Method, `RedeNeural` e a regra das sinapses |
 | [Eventos e conquistas](uml/classes-eventos.png) | Observer e Template Method |

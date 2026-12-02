@@ -1,7 +1,8 @@
 @startuml casos-de-uso
 ' Diagrama de casos de uso do Synapse (issue #41): o que a versão 1.0.0 faz de fato,
 ' conferido com as rotas da API (backend/config/urls.py), as telas do frontend
-' (frontend/src/App.tsx) e o comando backend/app/management/commands/podar_sessoes_orfas.py.
+' (frontend/src/App.tsx), o painel (backend/app/admin.py) e o comando
+' backend/app/management/commands/podar_sessoes_orfas.py.
 '
 ' Para gerar o PNG e o SVG (na raiz do projeto, com o Docker aberto; no Git Bash,
 ' comece a linha com MSYS_NO_PATHCONV=1 para o caminho /data não ser convertido):
@@ -66,8 +67,9 @@ rectangle "Synapse" {
   usecase "Ver loja e saldo de ATP" as UC_Loja
   usecase "Comprar cor" as UC_Comprar
 
+  usecase "Acelerar a sessão\nem andamento" as UC_Acelerar
   usecase "Podar sessões abandonadas\n(manage.py podar_sessoes_orfas)" as UC_Varredura
-  usecase "Administrar dados\n(painel do Django)" as UC_Admin
+  usecase "Administrar usuários, sessões\ne matérias (painel do Django)" as UC_Admin
 }
 
 visitante --> UC_Cadastrar
@@ -98,23 +100,30 @@ UC_Concluir <.. UC_Desbloquear : <<extend>>\n[meta cumprida]
 UC_Conquistas <.. UC_Desbloquear : <<extend>>\n[meta já cumprida]
 UC_Rede <.. UC_FiltrarRede : <<extend>>
 UC_Historico <.. UC_FiltrarHistorico : <<extend>>
-UC_Loja <.. UC_Comprar : <<extend>>\n[saldo suficiente]
-UC_Podar <.. UC_Varredura : <<include>>
+UC_Loja <.. UC_Comprar : <<extend>>\n[saldo suficiente e\ncor ainda não comprada]
+UC_Varredura ..> UC_Podar : <<include>>
 
-UC_Varredura <-- admin
-UC_Admin <-- admin
-' Só posiciona: deixa os dois casos do administrador na mesma coluna.
-UC_Varredura -[hidden]- UC_Admin
+admin --> UC_Acelerar
+admin --> UC_Varredura
+admin --> UC_Admin
+' O administrador é um estudante com acesso à administração.
+estudante <|- admin
 
 legend bottom right
   <b>Observações</b>
   * Todos os casos do Estudante exigem estar autenticado (Entrar).
+    Cadastrar-se já deixa o usuário autenticado.
+  * O Administrador é um estudante com acesso à administração:
+    pode tudo o que o Estudante pode. Acelerar deixa a própria
+    sessão a 10 s do fim; a conclusão segue as regras de sempre.
+    Podar sessões abandonadas é um comando rodado no servidor.
   * Concluir sessão: no fim do tempo, o app pede a conclusão sozinho;
     o servidor confere a hora pelo próprio relógio.
   * Podar o neurônio: o neurônio fica cinza na rede, sem sinapses.
     A sessão podada com menos de 5 min de foco é apagada:
     não entra no histórico nem na rede.
-  * Sessão abandonada também é podada ao abrir o histórico
-    ou as estatísticas.
+  * Sessão abandonada também é podada ao iniciar outra sessão,
+    ao tentar usá-la (registrar saída, concluir ou desistir)
+    e ao abrir o histórico ou as estatísticas.
 endlegend
 @enduml
