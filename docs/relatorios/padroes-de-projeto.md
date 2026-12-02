@@ -8,7 +8,7 @@ Os padrões de 1 a 11 estão no backend; os de 12 a 15, no frontend (o 12 també
 
 | Padrão | Problema no projeto | Alternativa considerada | Trade-off da escolha |
 | ------ | ------------------- | ----------------------- | -------------------- |
-| [1. State](#1-state) | A sessão tem três estados (em andamento, concluída, podada) e cinco operações (concluir, podar, desistir, registrar saída e expirar), e cada operação só vale em um estado. | Um `Enum` de status e um `if` por operação dentro de `SessaoFoco`. | Quatro classes a mais no domínio, e o estado gravado no banco como texto precisa virar a classe certa ao carregar. Em troca, a regra de cada estado fica num lugar só e `SessaoFoco` não tem `if` de status. |
+| [1. State](#1-state) | A sessão tem três estados (em andamento, concluída, podada) e cinco operações (concluir, podar, desistir, registrar saída e expirar), e cada operação só vale em um estado. | Um `Enum` de status e um `if` por operação dentro de `SessaoFoco`. | Quatro classes a mais no domínio, e o estado gravado no banco como texto precisa virar a classe certa ao carregar. Em troca, a regra de cada estado fica num lugar só e as operações de `SessaoFoco` não têm `if` de status. |
 | [2. Strategy (política de interrupção)](#2-strategy-política-de-interrupção) | Sair da tela tem efeito diferente conforme o modo escolhido: no estrito, qualquer saída poda; no tolerante, as saídas somadas são perdoadas até 10% da duração. | `if modo == "estrito" ... elif modo == "tolerante"` dentro de `SessaoFoco`. | Uma classe por modo e um mapa de código para classe (`politica_por_codigo`). A sessão não muda quando surge um modo novo, e cada regra é testada sozinha. |
 | [3. Strategy (formação das sinapses)](#3-strategy-formação-das-sinapses) | A regra que decide a quem um neurônio novo se liga é uma escolha de design que pode mudar, e a issue #23 pede trocá-la sem mexer no `SessaoService`. | Escrever a regra dentro de `RedeNeural.adicionar` ou do `SessaoService`. | Uma interface a mais (`RegraFormacaoSinapses`). A regra só propõe as ligações; quem garante as invariantes é a rede, valha a regra que valer. |
 | [4. Factory Method](#4-factory-method) | Cada faixa de duração gera uma espécie de neurônio (Granular, Piramidal, Purkinje), e quem encerra a sessão não deve conhecer as faixas nem as classes concretas. | `if/elif` comparando `duracao_minutos` no `SessaoService` e no endpoint `GET /rede`. | A classe abstrata `TipoNeuronio`, um tipo concreto por espécie e a `FabricaNeuronio`. Um tipo novo é só uma classe nova, sem mudar quem chama a fábrica. |
@@ -21,14 +21,14 @@ Os padrões de 1 a 11 estão no backend; os de 12 a 15, no frontend (o 12 també
 | [11. Adapter](#11-adapter) | O cadastro precisa validar a senha com os `AUTH_PASSWORD_VALIDATORS` e gravá-la com Argon2, que são do Django, mas o caso de uso não pode importar o Django. | Chamar `validate_password` e `set_password` direto no `CadastroUsuario`. | A interface `ServicoSenhas` na aplicação e o adaptador `ServicoSenhasDjango` na infraestrutura. Gravar o usuário e a senha viram duas escritas, protegidas por uma transação no endpoint. |
 | [12. Fila de saída (Outbox) e receptor idempotente](#12-fila-de-saída-outbox-e-receptor-idempotente) | Os avisos de saída da tela e de desistência precisam chegar ao servidor, na ordem, mesmo se a rede cair ou a página fechar. | Enviar direto e descartar o aviso que falhar, ou repetir só enquanto a página estiver aberta. | Uma fila guardada no navegador, enviada em ordem e repetida até ser entregue. Como um aviso pode chegar duas vezes, o servidor precisa ignorar o repetido. |
 | [13. Facade (cliente da API)](#13-facade-cliente-da-api) | Toda chamada à API precisa do token, de renovar o token vencido (15 min) e repetir a chamada, e de transformar o corpo de erro num erro do JavaScript. | `fetch` direto em cada serviço ou componente, ou uma biblioteca com interceptadores (ex.: axios). | Um único módulo (`api.ts`) esconde tudo isso atrás de `api.get`, `api.post` etc. O preço é um estado de sessão no próprio módulo, configurado pelo `AuthProvider`. |
-| [14. Provider (Context do React)](#14-provider-context-do-react) | O usuário logado e as ações de login, cadastro e logout são usados pela rota protegida, pelo layout e por várias telas. | Passar o usuário de componente em componente por props, ou uma biblioteca de estado global (ex.: Redux). | Um `AuthProvider` no topo do app e o hook `useAuth`. Quem usa o contexto é redesenhado quando ele muda, o que é raro (só no login, no logout e na renovação). |
-| [15. Estratégias de cache do service worker](#15-estratégias-de-cache-do-service-worker) | O app instalado precisa abrir sem rede, mas os dados das sessões não podem vir de um cache velho. | Guardar também as respostas da API, para abrir offline com os últimos dados. | Rede primeiro para as páginas, cache primeiro para os arquivos, e a API sempre pela rede. Sem rede, o app abre, mas não mostra dados. |
+| [14. Provider (Context do React)](#14-provider-context-do-react) | O usuário logado e as ações de login, cadastro e logout são usados pela rota protegida, pelo layout e por várias telas. | Passar o usuário de componente em componente por props, ou uma biblioteca de estado global (ex.: Redux). | Um `AuthProvider` no topo do app e o hook `useAuth`. Quem usa o contexto é redesenhado quando ele muda, o que é raro (no login, no cadastro, no logout e na renovação). |
+| [15. Estratégias de cache do service worker](#15-estratégias-de-cache-do-service-worker) | O app instalado precisa abrir sem rede, mas os dados das sessões não podem vir de um cache velho. | Guardar também as respostas da API, para abrir offline com os últimos dados. | Rede primeiro para as páginas, cache primeiro para os arquivos (os que não são do build se atualizam em segundo plano), e a API, que fica em outra origem, sempre pela rede. Sem rede, o app abre, mas não mostra dados. |
 
 ## 1. State
 
 **Onde:** `EstadoSessao`, `EmAndamento`, `Concluida` e `Podada` em `backend/app/domain/entidades/sessao_foco.py` (issue #10).
 
-`SessaoFoco` não decide sozinha se pode ser concluída ou podada: ela repassa a operação para o estado atual. A classe base lança `TransicaoInvalida` em todas as operações, e cada estado só sobrescreve o que é permitido nele. Por isso `Concluida` e `Podada` não sobrescrevem nenhuma operação: só têm `nome` e `codigo`.
+`SessaoFoco` não decide sozinha se pode ser concluída ou podada: ela repassa a operação para o estado atual. A classe base lança `TransicaoInvalida` nas quatro transições (`concluir`, `podar`, `desistir` e `registrar_interrupcao`) e devolve `False` em `expirar`, e cada estado só sobrescreve o que é permitido nele. Por isso `Concluida` e `Podada` não sobrescrevem nenhuma operação: só têm `nome` e `codigo`.
 
 ```python
 class EstadoSessao(ABC):
@@ -49,7 +49,7 @@ class SessaoFoco(Entidade):
 
 A expiração por abandono segue o mesmo caminho: `EmAndamento.expirar` poda a sessão que passou de duração + 5 min, e os estados finais devolvem `False`.
 
-**Trade-off:** são quatro classes onde um `Enum` bastaria para guardar o status. O banco guarda o estado como texto (`codigo`), então `SessaoFocoModel.para_entidade` (`backend/app/infra/modelos/sessao_foco.py`) tem um mapa de texto para classe. E o estado muda a sessão por um método protegido (`_mudar_estado`), que só ele deve chamar; o Python não impede outro código de chamá-lo, então a regra é uma convenção. Em troca, as cinco operações não têm nenhum `if` de status, e um estado novo (ex.: pausada) seria uma classe nova.
+**Trade-off:** são quatro classes onde um `Enum` bastaria para guardar o status. O banco guarda o estado como texto (`codigo`), então `SessaoFocoModel.para_entidade` (`backend/app/infra/modelos/sessao_foco.py`) tem um mapa de texto para classe. E o estado muda a sessão por um método protegido (`_mudar_estado`), que só ele deve chamar; o Python não impede outro código de chamá-lo, então a regra é uma convenção. Em troca, as cinco operações não têm nenhum `if` de status (só a propriedade `curta_demais` compara o código do estado, para deixar fora do histórico a sessão podada com menos de 5 min), e um estado novo (ex.: pausada) seria uma classe nova.
 
 **Testes:** `test_transicoes_invalidas_sessao_concluida` e `test_transicoes_invalidas_sessao_podada` em `backend/tests/unit/domain/test_sessao_foco.py`.
 
@@ -79,16 +79,21 @@ class ModoTolerante(PoliticaInterrupcao):
         return nova_interrupcao.segundos_fora > self._saldo_restante(sessao, historico)
 ```
 
-A política também diz quando a sessão morreu (`instante_da_poda`). O padrão é o momento da saída, que o estrito herda; o tolerante sobrescreve para o instante em que o saldo acabou, no meio da saída que o estourou. A API e o banco trocam o modo como texto (`"estrito"`, `"tolerante"`), e `politica_por_codigo` é o único lugar com a lista de modos:
+A política também diz quando a sessão morreu (`instante_da_poda`). O padrão é o momento da saída, que o estrito herda; o tolerante sobrescreve para o instante em que o saldo acabou, no meio da saída que o estourou. A API e o banco trocam o modo como texto (`"estrito"`, `"tolerante"`), e `politica_por_codigo` é o único lugar do domínio que liga o código à classe:
 
 ```python
 def politica_por_codigo(codigo: str) -> PoliticaInterrupcao:
     """Cria a política a partir do código vindo da API ou do banco."""
     try:
         return _POLITICAS[codigo]()
+    except KeyError:
+        validos = ", ".join(_POLITICAS)
+        raise PoliticaInvalida(
+            f"Modo desconhecido: {codigo!r}. Use um destes: {validos}."
+        ) from None
 ```
 
-**Trade-off:** uma classe por modo, e o tolerante precisa receber o histórico de saídas, porque o saldo é da sessão inteira. A tela também conhece a regra dos 10% (`PROPORCAO_TOLERANCIA` em `frontend/src/hooks/useSessaoFoco.ts`), para mostrar o saldo e podar na hora. As duas contas podem divergir (ex.: relógios diferentes), então a sessão só aparece concluída quando o servidor confirma, e se ele responder que a sessão foi podada, a tela poda também. Em troca, `SessaoFoco` não muda quando surge um modo novo (aberto/fechado), e cada regra é testada sem sessão real no banco.
+**Trade-off:** uma classe por modo, e o tolerante precisa receber o histórico de saídas, porque o saldo é da sessão inteira. A tela também conhece a regra dos 10% (`PROPORCAO_TOLERANCIA` em `frontend/src/hooks/useSessaoFoco.ts`), para mostrar o saldo e podar na hora. As duas contas podem divergir (ex.: relógios diferentes), então a sessão só aparece concluída quando o servidor confirma, e se ele responder que a sessão foi podada, a tela poda também. As bordas também listam os modos aceitos (as opções do campo em `SessaoFocoModel`, o serializer de `backend/app/api/sessoes.py` e o tipo `ModoSessao` da tela), então um modo novo passa por elas. Em troca, `SessaoFoco` não muda quando surge um modo novo (aberto/fechado), e cada regra é testada sem sessão real no banco.
 
 **Testes:** `test_modo_estrito_sempre_poda`, `test_modo_tolerante_poda_somando_historico`, `test_modo_tolerante_poda_quando_o_saldo_acaba` e `test_politica_por_codigo_cria_a_politica_certa` em `backend/tests/unit/domain/test_politica_interrupcao.py`.
 
@@ -138,7 +143,7 @@ def criar(self, sessao: "SessaoFoco") -> Neuronio:
 
 Na forma clássica do padrão, o método de criação é sobrescrito por subclasses do criador. Aqui a variação ficou nos produtos: cada `TipoNeuronio` declara a própria faixa (`duracao_minima` e `duracao_maxima`), e a fábrica recebe a lista de tipos no construtor (`FabricaNeuronio(tipos)`). Um tipo novo entra na lista sem subclasse da fábrica e sem mudar quem a chama. Os tipos com faixa mais específica são consultados primeiro, então um tipo novo pode ocupar uma parte da faixa de outro.
 
-**Trade-off:** mais classes no domínio, e o `_MetodoFabrica` (um descritor que permite chamar `FabricaNeuronio.criar(sessao)` direto na classe ou numa instância com outros tipos) é menos óbvio de ler que um método comum. Em troca, as faixas de duração ficam num lugar só, e o endpoint `GET /rede` usa os atributos do tipo (`cor`, `numero_dendritos`, `raio`) sem saber qual é.
+**Trade-off:** mais classes no domínio, e o `_MetodoFabrica` (um descritor que permite chamar `FabricaNeuronio.criar(sessao)` direto na classe ou numa instância com outros tipos) é menos óbvio de ler que um método comum. Em troca, no backend as faixas de duração ficam num lugar só, e o endpoint `GET /rede` envia o código e a cor do tipo (`tipo.codigo` e `cor`) sem saber qual é; `numero_dendritos` e `raio` ficam no domínio e nos testes, mas não saem na API. O frontend repete as faixas em `tipoNeuronio` (`frontend/src/utils/neuronio.ts`), porque mostra a espécie ao escolher a duração, durante a sessão e no histórico, que não recebe o tipo, e repete os raios em `RAIO_TIPO` (`frontend/src/utils/redeNeural.ts`), porque a rede chega só com o código. Mudar uma faixa exige mudar os dois lados.
 
 **Testes:** `test_criterio_adicionar_tipo_novo_nao_altera_quem_chama_a_fabrica` em `backend/tests/unit/domain/test_neuronio.py`.
 
@@ -169,7 +174,7 @@ O `ConquistaService` (`backend/app/application/conquistas.py`) percorre o `CATAL
 
 **Trade-off:** toda regra precisa caber no formato "um número contra uma meta". Uma conquista com duas condições ao mesmo tempo (ex.: 10 horas focadas e 7 dias seguidos) precisaria de um `medir` que juntasse as duas num número só, ou de uma mudança na classe base. Como só o código da conquista vai para o banco, nome, dica e meta podem mudar sem migração.
 
-**Testes:** `backend/tests/unit/domain/test_conquistas.py` (uma classe de teste por regra) e `backend/tests/unit/application/test_conquistas.py`.
+**Testes:** `backend/tests/unit/domain/test_conquistas.py` (`test_cada_regra_so_e_cumprida_ao_chegar_na_meta`, parametrizado com as 10 regras do catálogo, e testes pontuais como `test_uma_conquista_nova_e_so_uma_subclasse`) e `backend/tests/unit/application/test_conquistas.py`.
 
 ## 6. Observer
 
@@ -192,6 +197,9 @@ publicador = PublicadorEventos()
 publicador.inscrever(SessaoConcluida, atualizador)
 publicador.inscrever(SessaoPodada, atualizador)
 publicador.inscrever(SessaoConcluida, avaliador)
+publicador.inscrever(
+    SessaoConcluida, CreditadorATP(LojaService(RepositorioCarteiraDjango()))
+)
 ```
 
 O evento leva o neurônio que a fábrica criou, para os observadores não precisarem buscá-lo de novo. As conquistas e o ATP entraram depois da rede, e o `SessaoService` não mudou em nenhuma das duas vezes.
@@ -227,7 +235,7 @@ class RepositorioSessaoMemoria(RepositorioSessao):
         return self._sessoes.get(id)
 ```
 
-**Trade-off:** cada entidade tem um model separado e dois conversores (`para_entidade` e `de_entidade`), e cada consulta nova vira um método na interface e em duas implementações (ex.: `listar_historico`, com filtros e paginação). A implementação em memória pode divergir da real, então os repositórios Django têm testes de integração próprios. Em troca, o domínio não importa o Django, e os testes de unidade dos serviços rodam sem banco.
+**Trade-off:** cada entidade tem um model separado e precisa ser convertida: `SessaoFocoModel` e `MateriaModel` têm os dois conversores (`para_entidade` e `de_entidade`), os models de neurônio, sinapse e conquista só têm `para_entidade`, e usuário e carteira são convertidos no próprio repositório. Cada consulta nova vira um método na interface e em duas implementações (ex.: `listar_historico`, com filtros e paginação). A implementação em memória pode divergir da real, então os repositórios Django têm testes de integração próprios. Uma das sete interfaces ficou sem uso nos serviços: desde que a rede virou agregado (padrão 8), os neurônios são gravados pelo `RepositorioRedeNeural`, e o `RepositorioNeuronio` só tem a implementação e os testes. Em troca, o domínio não importa o Django, e os testes de unidade dos serviços rodam sem banco.
 
 **Testes:** `test_dominio_nao_importa_django_nem_drf` em `backend/tests/unit/domain/test_dominio_puro.py` e os repositórios Django em `backend/tests/integration/test_repositorios_django.py`.
 
@@ -239,11 +247,21 @@ A rede é a única porta para adicionar neurônios e sinapses. Tudo é validado 
 
 ```python
 def adicionar(self, neuronio: Neuronio) -> list[Sinapse]:
-    """Coloca o neurônio na rede e devolve as sinapses que ele formou.
+    ...
+    self._exigir_admissivel(neuronio)
+    sinapses: list[Sinapse] = []
+    if neuronio.vivo:
+        sinapses = [
+            ...
+            for conexao in self._regra.conexoes(neuronio, self)
+        ]
+    pares_novos: set[frozenset[UUID]] = set()
+    for sinapse in sinapses:
+        self._exigir_ligavel(sinapse, novo=neuronio, pares_novos=pares_novos)
+        pares_novos.add(sinapse.par)
 
-    Tudo é validado antes de mudar a rede: se a regra propuser uma ligação
-    inválida, nada é adicionado.
-    """
+    self._incluir_neuronio(neuronio)
+    ...
 ```
 
 A carteira é a única porta para gastar ATP, e o repositório a carrega com a linha reservada no banco até o fim da transação, para duas compras ao mesmo tempo não gastarem o mesmo saldo:
@@ -259,9 +277,11 @@ def comprar(self, cor: CorLoja, instante: datetime) -> None:
 
 # backend/app/infra/repositorios/carteira.py
 modelo = CarteiraModel.objects.select_for_update().get(
+    usuario_id=usuario_id
+)
 ```
 
-**Trade-off:** a rede é carregada inteira a cada neurônio novo (duas consultas, neurônios e sinapses), mesmo que a regra só olhe os últimos. Como neurônios e sinapses não mudam depois de criados, o agregado guarda só o que foi adicionado (`neuronios_novos` e `sinapses_novas`), e o repositório grava em lote. A reserva da carteira faz uma compra esperar a outra do mesmo estudante. O banco repete as regras principais como última barreira: `UniqueConstraint` e `CheckConstraint` em `SinapseModel`, e saldo como `PositiveIntegerField`.
+**Trade-off:** a rede é carregada inteira a cada neurônio novo (duas consultas, neurônios e sinapses), mesmo que a regra só olhe os últimos. Como neurônios e sinapses não mudam depois de criados, o agregado guarda só o que foi adicionado (`neuronios_novos` e `sinapses_novas`), e o repositório grava em lote. A reserva da carteira faz uma compra esperar a outra do mesmo estudante. O banco repete as regras principais como última barreira: `UniqueConstraint` e `CheckConstraint` em `SinapseModel`, `UniqueConstraint` em `CorDesbloqueadaModel` (cada cor uma vez por estudante) e saldo como `PositiveIntegerField`.
 
 **Testes:** `test_criterio_sem_autoconexao_mesmo_que_a_regra_proponha` em `backend/tests/unit/domain/test_rede_neural.py`, `test_criterio_sem_saldo_a_compra_e_recusada_e_nada_muda` em `backend/tests/unit/domain/test_carteira.py` e `test_o_banco_recusa_a_mesma_cor_duas_vezes` em `backend/tests/integration/test_repositorios_django.py`.
 
@@ -269,14 +289,30 @@ modelo = CarteiraModel.objects.select_for_update().get(
 
 **Onde:** `Duracao` em `backend/app/domain/duracao.py` (issue #9). Seguem a mesma ideia, como `@dataclass(frozen=True)`, a `Interrupcao`, a `Conexao`, a `CorLoja`, o `ResumoFoco` e os eventos.
 
+A `Duracao` é imutável e só é criada válida: as regras ficam no `__post_init__`, então `SessaoFoco` e `Neuronio` não repetem a validação.
+
 ```python
 @dataclass(frozen=True)
 class Duracao:
-    """Objeto de valor: duração planejada de uma sessão de foco, em minutos.
+    ...
+    MINIMA: ClassVar[int] = 10
+    MAXIMA: ClassVar[int] = 120
+    PASSO: ClassVar[int] = 5
 
-    É imutável e sempre válido: se o objeto existe, a duração respeita as regras.
-    Assim SessaoFoco e Neuronio não repetem a validação.
-    """
+    minutos: int
+
+    def __post_init__(self):
+        # bool é subclasse de int em Python: sem esse teste, True passaria como 1.
+        if isinstance(self.minutos, bool) or not isinstance(self.minutos, int):
+            raise DuracaoInvalida("A duração precisa ser um número inteiro de minutos.")
+        if not self.MINIMA <= self.minutos <= self.MAXIMA:
+            raise DuracaoInvalida(
+                f"A duração precisa estar entre {self.MINIMA} e {self.MAXIMA} minutos."
+            )
+        if self.minutos % self.PASSO != 0:
+            raise DuracaoInvalida(
+                f"A duração precisa ser múltipla de {self.PASSO} minutos."
+            )
 ```
 
 A `Interrupcao` ser um objeto de valor também resolve um problema do padrão 12: duas interrupções com os mesmos horários são iguais, então a sessão reconhece um aviso repetido com `interrupcao in self._historico_interrupcoes`.
@@ -387,6 +423,8 @@ Os serviços do frontend (`sessoes.ts`, `materias.ts`, `loja.ts` etc.) chamam `a
 export const api = {
   get: <T>(caminho: string) => requisicao<T>('GET', caminho),
   post: <T>(caminho: string, corpo?: unknown) => requisicao<T>('POST', caminho, corpo),
+  ...
+}
 ```
 
 Por trás, `requisicao` põe o token, transforma o corpo `{"erro", "mensagem"}` num `ApiError` e, num 401, renova o token e repete a chamada uma vez. Várias chamadas recebendo 401 ao mesmo tempo esperam a mesma renovação:
@@ -421,7 +459,7 @@ export function useAuth(): AuthContextTipo {
 }
 ```
 
-**Trade-off:** todo componente que usa o contexto é redesenhado quando ele muda. Como isso só acontece no login, no logout e na renovação do token, não pesa. Uma biblioteca de estado global seria mais do que o app precisa: o resto do estado (sessão de foco, matérias, conquistas) fica nos hooks de cada tela.
+**Trade-off:** todo componente que usa o contexto é redesenhado quando ele muda. Como isso só acontece no login e no cadastro (com o `estaCarregando`), no logout e na renovação do token, não pesa. Uma biblioteca de estado global seria mais do que o app precisa: o resto do estado (sessão de foco, matérias, conquistas) fica nos hooks de cada tela.
 
 **Testes:** `frontend/src/contexts/AuthContext.test.tsx` (renovação e fim da sessão) e `frontend/src/hooks/useAuth.test.tsx`.
 
@@ -429,7 +467,7 @@ export function useAuth(): AuthContextTipo {
 
 **Onde:** `frontend/public/sw.js` (issue #35).
 
-Cada tipo de pedido tem uma estratégia: páginas vêm da rede primeiro (sem rede, a última versão guardada do app); arquivos vêm do cache primeiro; a API nunca passa pelo cache.
+Cada tipo de pedido tem uma estratégia: páginas vêm da rede primeiro (sem rede, a última versão guardada do app); arquivos vêm do cache primeiro (fora de `/assets/`, atualizados em segundo plano); a API nunca passa pelo cache.
 
 ```js
 if (pedido.mode === 'navigate' && url.origin === self.location.origin) {
@@ -442,7 +480,7 @@ if (pedido.mode === 'navigate' && url.origin === self.location.origin) {
 // O resto (a API, em outra origem) vai direto para a rede.
 ```
 
-**Trade-off:** sem rede, o app abre, mas não mostra sessões nem a rede neural. Foi de propósito: o servidor é a fonte da verdade, e um dado velho (ex.: uma sessão que parece em andamento mas já foi podada) seria pior que um erro. Trocar a versão (`VERSAO`) a cada mudança no service worker é manual.
+**Trade-off:** sem rede, o app abre, mas não mostra sessões nem a rede neural. Foi de propósito: o servidor é a fonte da verdade, e um dado velho (ex.: uma sessão que parece em andamento mas já foi podada) seria pior que um erro. A API só escapa do cache por estar em outra origem. E trocar a versão (`VERSAO`) a cada mudança no service worker é manual.
 
 **Testes:** `critério: sem rede, a página abre com o JS, o CSS e as fontes guardados` e `a API e os envios nunca passam pelo cache` em `frontend/src/sw.test.ts`.
 
